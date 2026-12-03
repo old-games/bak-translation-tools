@@ -24,6 +24,16 @@ before the table marks many Cyrillic letters as digits (0xB3, 0xAE of the
 endings -u, -om among them), so such an ending prints a garbage variable and
 loses its letter. `movzx` makes the check unsigned (the upper half of the table
 is zero): Russian endings may follow the name directly.
+
+4. Answer buttons (Yes/No, the temple's Talk/Cure/Bless/Done...). Overlay 143,
+function at file 0x3D917, lays them out in the dialog window: all buttons as
+wide as the widest label + 10, centers at 4 + (i + 1) * window width / (n + 1).
+In the temple (a 270 px window, 4 buttons, a step of 54 px) a 45 px label
+already makes the buttons overlap. The patch gives every button its own width
+(label + 10, stored by the first loop right after measuring the label) and
+spaces them with equal gaps: gap = (window width - sum of widths) / (n + 1),
+x0 = gap + 4. The far calls of the first loop (relocated segment words at
+0x3D9B3, 0x3D9C3, 0x3D9F7) stay in place.
 """
 
 from pathlib import Path
@@ -50,6 +60,33 @@ PATCHES: dict[int, tuple[bytes, bytes]] = {
     0x03D751: (bytes.fromhex("6bd24b"), bytes.fromhex("6bd24e")),  # imul dx, 75 -> 78
     0x03D754: (bytes.fromhex("83c20c"), bytes.fromhex("83c203")),  # add dx, 12 -> 3
     0x03D7BF: (bytes.fromhex("c7470f4600"), bytes.fromhex("c7470f4c00")),  # width 76
+    # answer buttons (overlay 143): push bx / push word [bx+15h] before the
+    # width call; after it pop bx / add ax,10 / mov [bx+0Fh],ax / add [bp-2],ax
+    0x03D9E7: (
+        bytes.fromhex("8bc76bc0218b5ef403d8ff7715"),
+        bytes.fromhex("53ff7715") + b"\x90" * 9,
+    ),
+    0x03D9FA: (
+        bytes.fromhex("050a008bc83b46fe7e03894efe"),
+        bytes.fromhex("5b83c00a89470f0146fe") + b"\x90" * 3,
+    ),
+    # the layout loop: equal gaps between buttons of their own widths
+    0x03DA11: (
+        bytes.fromhex(
+            "8b440a8b5c0e4399f7fb8bc833ffe9ad008bc76bc0218b5ef403d8c70706008bc705"
+            "80008bd76bd2218b5ef403da8947028bc76bc0218b5ef403d8c7470590008bc76bc0"
+            "218b5ef403d8c64704018bc740f7e9050400508b46fe992bc2d1f85a2bd08bc76bc0"
+            "218b5ef403d889570ba07820b400050b008b56fc2bd08bc76bc0218b5ef403d88957"
+            "0d8bc76bc0218b5ef403d88b46fe89470fa07820b4000504008bd76bd2218b5ef403"
+            "da8947118bc76bc0218b5ef403d8c7471d020047397c0e7e03e94bff"
+        ),
+        bytes.fromhex(
+            "8b440a2b46fe8b5c0e4399f7fb89c189c283c20431ffeb406bdf21035ef4c7070600"
+            "8d858000894702c747059000c647040189570b03570f01caa07820b4005083c00bf7"
+            "d80346fc89470d5883c004894711c7471d020047397c0e7fbb"
+        )
+        + b"\x90" * 105,
+    ),
 }
 # the width of a topic button after the patch (baktt.keyword checks topics)
 TOPIC_BUTTON_WIDTH = 76
